@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>博弈游戏</title>
+    <style>
+        :root {
+            --bg-color: #050816;
+            --card-bg: #0b1020;
+            --accent: #00ffff;
+            --text: #e0e6ff;
+            --danger: #ff3366;
+        }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text);
+            font-family: "Segoe UI", sans-serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        /* 自适应容器 */
+        #app {
+            width: 95vw;
+            max-width: 1200px;
+            height: 90vh;
+            position: relative;
+            background-color: var(--bg-color);
+        }
+        .center-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            width: 90%;
+        }
+        .title { font-size: clamp(24px, 5vw, 32px); color: var(--accent); font-weight: 600; margin-bottom: 10px; }
+        .stats-label { color: #888; font-size: 14px; margin-bottom: 20px; }
+        
+        input[type="text"] {
+            background: #111827; color: #fff; border: 1px solid var(--accent);
+            padding: 10px; width: 80%; max-width: 300px; text-align: center; font-size: 20px; outline: none;
+        }
+        
+        /* 自适应卡片网格 */
+        .grid-frame { 
+            display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
+            margin-top: 4vh; padding: 0 20px;
+        }
+        .card { 
+            background: var(--card-bg); border: 1px solid var(--accent); 
+            padding: 15px; min-width: 120px; flex: 1; border-radius: 2px;
+            max-width: 180px;
+        }
+        .avatar-label { font-size: clamp(30px, 8vh, 53px); color: var(--accent); margin-bottom: 5px; }
+        .danger-text { color: var(--danger); }
+        
+        /* 自适应按钮 */
+        .main-btn {
+            background: var(--accent); color: var(--bg-color);
+            border: none; padding: 12px 30px; font-size: clamp(18px, 4vw, 24px); 
+            font-weight: bold; cursor: pointer; margin-top: 20px;
+        }
+        .secondary-btn {
+            background: #1f2937; color: #fff; border: none;
+            padding: 8px 20px; cursor: pointer; margin-top: 15px; font-size: 14px;
+        }
+        .num-btn { background: #111827; color: var(--accent); border: 1px solid #222; width: 8%; min-width: 40px; height: 40px; cursor: pointer; margin: 2px; }
+        .num-btn:hover { background: var(--accent); color: var(--bg-color); }
+
+        /* 自适应弹窗 */
+        .popup-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); display: none; z-index: 100;
+            justify-content: center; align-items: center;
+        }
+        .popup-win { 
+            background: var(--card-bg); border: 1px solid var(--accent); 
+            padding: 30px; width: 85%; max-width: 500px; text-align: center;
+            max-height: 80vh; overflow-y: auto;
+        }
+        
+        .setting-item { text-align: left; margin-bottom: 20px; font-size: 16px; }
+        input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="registration-scene" class="center-box">
+        <div class="title">博 弈 游 戏</div>
+        <div id="total-games-label" class="stats-label">累计战绩: 0 胜 / 0 局</div>
+        
+        <p>请输入你的昵称:</p>
+        <input type="text" id="nickname-entry" maxlength="12">
+        <br>
+        <button class="secondary-btn" onclick="openSettings()">自定义</button>
+        <br>
+        <button class="main-btn" onclick="startGame()">START</button>
+    </div>
+
+    <div id="lobby-scene" style="display:none; width:100%; height:100%;">
+        <div style="height:15vh; display:flex; align-items:center; justify-content:center;">
+            <div id="round-title" class="title">STRATEGIC ROUND - 1</div>
+        </div>
+        <div id="player-grid" class="grid-frame"></div>
+        <div style="margin-top: 5vh; text-align:center;">
+            <button id="lobby-action-btn" class="main-btn" style="width:80%; max-width:400px;"></button>
+        </div>
+    </div>
+
+    <div id="selection-scene" class="center-box" style="display:none;">
+        <p style="color:var(--accent)">请输入你选择的数字 (0-100)</p>
+        <div id="countdown-label" style="font-family:Consolas; font-size:24px; color:var(--danger); margin:10px;"></div>
+        <div id="num-grid-box" style="display:flex; flex-wrap:wrap; justify-content:center; gap:2px; margin-top:20px;"></div>
+    </div>
+</div>
+
+<div id="popup-overlay" class="popup-overlay">
+    <div class="popup-win">
+        <div id="popup-text" style="white-space: pre-wrap; margin-bottom:30px; line-height:1.6; text-align:left;"></div>
+        <button class="main-btn" onclick="closePopup()" style="font-size:16px; padding:10px 40px;">确认</button>
+    </div>
+</div>
+
+<div id="settings-overlay" class="popup-overlay">
+    <div class="popup-win">
+        <div class="title" style="font-size:20px; margin-bottom:30px;">自定义设置</div>
+        <div class="setting-item">
+            每回合思考限时 (30-300秒): <br>
+            <input type="range" id="think-time" min="30" max="300" value="30">
+            <span id="think-val" style="color:var(--accent)">30</span>s
+        </div>
+        <div class="setting-item">
+            淘汰扣分限度 (5-50分): <br>
+            <input type="range" id="penalty-limit" min="5" max="50" value="10">
+            <span id="penalty-val" style="color:var(--accent)">10</span>分
+        </div>
+        <div class="setting-item">
+            玩家数量 (2-8人): <br>
+            <input type="range" id="player-count" min="2" max="8" value="5">
+            <span id="player-val" style="color:var(--accent)">5</span>人
+        </div>
+        <button class="main-btn" onclick="closeSettings()" style="font-size:16px; padding:10px 40px;">确认</button>
+    </div>
+</div>
+
+<script>
+    let human_total_games = 0;
+    let human_win_games = 0;
+    let players = [];
+    let round_index = 1;
+    let last_result_value = 40.0;
+    let awaiting_settlement = false;
+    let countdown_job = null;
+    let rule1_announced = false;
+    let rule2_announced = false;
+    let rule3_announced = false;
+
+    // 状态更新函数，确保第一局胜场及时显示
+    function updateStatsUI() {
+        document.getElementById('total-games-label').innerText = `累计战绩: ${human_win_games} 胜 / ${human_total_games} 局`;
+    }
+
+    document.getElementById('think-time').oninput = function() { document.getElementById('think-val').innerText = this.value; };
+    document.getElementById('penalty-limit').oninput = function() { document.getElementById('penalty-val').innerText = this.value; };
+    document.getElementById('player-count').oninput = function() { document.getElementById('player-val').innerText = this.value; };
+
+    function openSettings() { document.getElementById('settings-overlay').style.display = 'flex'; }
+    function closeSettings() { document.getElementById('settings-overlay').style.display = 'none'; }
+
+    function startGame() {
+        const nickname = document.getElementById('nickname-entry').value.trim();
+        if(!nickname) {
+            alert("昵称不能为空且长度需在 1-12 之间。");
+            return;
+        }
+        human_total_games++;
+        updateStatsUI(); // 开启新局时立即更新
+        
+        players = [];
+        players.push({ name: nickname, avatar: "★", is_human: true, alive: true, penalty: 0, current_choice: null });
+        const count = parseInt(document.getElementById('player-count').value);
+        const aiTypes = ["rational", "conservative", "risk", "emotional", "random"];
+        const avatars = ["♥", "♠", "♦", "♣", "▲", "■", "●", "◈"];
+        for(let i=1; i<count; i++) {
+            players.push({
+                name: "人机" + Math.floor(Math.random()*900 + 100),
+                avatar: avatars[i % avatars.length],
+                is_human: false, alive: true, penalty: 0, current_choice: null,
+                ai_type: aiTypes[Math.floor(Math.random()*aiTypes.length)]
+            });
+        }
+        const limit = document.getElementById('penalty-limit').value;
+        const ruleText = `【游戏简介】\n玩家选择 0~100 的整数，\n系统计算所有有效数字的平均值 × 0.8 作为最终结果，\n与最终结果差值最小者为本轮胜者，其余玩家各扣 1 分。\n扣分累计达到 ${limit} 分将被淘汰，直至只剩 1 人获胜。\n存在特殊规则，当满足条件时会生效。`;
+        showBigPopup("游戏规则", ruleText).then(() => {
+            document.getElementById('registration-scene').style.display = 'none';
+            showLobby();
+        });
+    }
+
+    function showLobby() {
+        const alive = players.filter(p => p.alive);
+        if(!players[0].alive && alive.length > 1) { autoSimulate(); return; }
+        if(alive.length <= 1) { showFinalResult(alive[0]); return; }
+        checkSpecialRules(alive.length);
+        document.getElementById('lobby-scene').style.display = 'block';
+        document.getElementById('round-title').innerText = `STRATEGIC ROUND - ${round_index}`;
+        const grid = document.getElementById('player-grid');
+        grid.innerHTML = '';
+        const limit = document.getElementById('penalty-limit').value;
+        alive.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `<div class="avatar-label">${p.avatar}</div><div style="font-weight:bold;">${p.name}</div><div class="${p.penalty >= limit - 2 ? 'danger-text' : ''}">扣分: ${p.penalty}/${limit}</div><div style="color:#666;font-size:12px;">选: ${p.current_choice ?? '--'}</div>`;
+            grid.appendChild(card);
+        });
+        const btn = document.getElementById('lobby-action-btn');
+        btn.innerText = awaiting_settlement ? "开始结算本轮结果" : "开始本轮选择数字";
+        btn.onclick = awaiting_settlement ? processRound : startSelection;
+    }
+
+    async function checkSpecialRules(count) {
+        if(count <= 4 && !rule1_announced) { rule1_announced = true; await showBigPopup("规则一生效", "当前存活玩家人数小于等于 4 人。\n\n从本轮开始，规则一生效：\n若有任意数字被两位及以上玩家同时选择，则这些选择无效，\n选择这些数字的玩家扣 1 分且该数字不参与平均值计算。\n若本轮无有效数字，则所有玩家再各扣 1 分。"); }
+        if(count <= 3 && !rule2_announced) { rule2_announced = true; await showBigPopup("规则二生效", "当前存活玩家人数小于等于 3 人。\n\n从本轮开始，规则二生效：\n在按有效数字计算平均值并乘以 0.8 得到最终结果后，\n若有玩家的数字恰好等于最终结果，则这些玩家直接获胜，\n其余玩家本轮各扣 2 分，不再进行“谁更接近”的比较。"); }
+        if(count === 2 && !rule3_announced) { rule3_announced = true; await showBigPopup("规则三生效", "当前仅剩 2 名存活玩家。\n\n从本轮开始，规则三生效：\n若两位玩家本轮选择分别为 0 和 100（顺序不限），\n则选择 100 的玩家立即获胜，选择 0 的玩家本轮直接扣 1 分，\n不再计算平均值与最终结果。"); }
+    }
+
+    function startSelection() {
+        document.getElementById('lobby-scene').style.display = 'none';
+        document.getElementById('selection-scene').style.display = 'block';
+        const box = document.getElementById('num-grid-box'); box.innerHTML = '';
+        for(let i=0; i<=100; i++) {
+            const b = document.createElement('button'); b.className = 'num-btn'; b.innerText = i;
+            b.onclick = () => submitHumanChoice(i); box.appendChild(b);
+        }
+        let sec = parseInt(document.getElementById('think-time').value);
+        document.getElementById('countdown-label').innerText = `本轮剩余时间: ${sec}s`;
+        countdown_job = setInterval(() => {
+            sec--; document.getElementById('countdown-label').innerText = `本轮剩余时间: ${sec}s`;
+            if(sec <= 0) { clearInterval(countdown_job); submitHumanChoice(Math.floor(Math.random()*101)); }
+        }, 1000);
+    }
+
+    function submitHumanChoice(val) {
+        clearInterval(countdown_job);
+        players[0].current_choice = val;
+        players.forEach(p => { if(!p.is_human && p.alive) p.current_choice = aiChoose(p); });
+        awaiting_settlement = true;
+        document.getElementById('selection-scene').style.display = 'none';
+        showLobby();
+    }
+
+    function aiChoose(p) {
+        let res;
+        if(p.ai_type === "rational") res = last_result_value * 0.8 + (Math.random()*10 - 5);
+        else if(p.ai_type === "risk") res = [0, 100, Math.random()*100][Math.floor(Math.random()*3)];
+        else if(p.ai_type === "conservative") res = Math.random()*30 + 20;
+        else res = Math.random()*100;
+        return Math.round(Math.max(0, Math.min(100, res)));
+    }
+
+    async function processRound() {
+        let alive = players.filter(p => p.alive);
+        let steps = [`即将结算第 ${round_index} 轮结果：`];
+        if(alive.length === 2) {
+            let c1 = alive[0].current_choice, c2 = alive[1].current_choice;
+            if((c1===0 && c2===100) || (c1===100 && c2===0)) {
+                let winner = c1 === 100 ? alive[0] : alive[1];
+                alive.forEach(p => { if(p !== winner) p.penalty += 1; });
+                steps.push("触发规则三：选择 100 的玩家获得该轮胜利。");
+                await finalizeRound(steps); return;
+            }
+        }
+        let validNodes = [...alive];
+        if(alive.length <= 4) {
+            let counts = {};
+            alive.forEach(p => counts[p.current_choice] = (counts[p.current_choice] || 0) + 1);
+            alive.forEach(p => {
+                if(counts[p.current_choice] > 1) {
+                    p.penalty += 1; validNodes = validNodes.filter(v => v !== p);
+                    steps.push(`由于选择重复，玩家 ${p.name} 的数据被无效且被扣一分。`);
+                }
+            });
+        }
+        if(validNodes.length === 0) {
+            alive.forEach(p => p.penalty += 1); steps.push("无有效数字。全部玩家扣一分。");
+        } else {
+            let total = validNodes.reduce((s, p) => s + p.current_choice, 0);
+            let avg = total / validNodes.length; let target = avg * 0.8; last_result_value = target;
+            steps.push(`有效数字总和为 ${total}\n有效人数为 ${validNodes.length}\n平均值为 ${avg.toFixed(4)}\n平均值 × 0.8 得到最终结果：${target.toFixed(4)}。`);
+            let winners = [];
+            if(alive.length <= 3) {
+                winners = validNodes.filter(p => Math.abs(p.current_choice - target) < 0.0001);
+                if(winners.length > 0) steps.push("触发规则二：玩家精准命中目标。");
+            }
+            if(winners.length === 0) {
+                let minDiff = Math.min(...validNodes.map(p => Math.abs(p.current_choice - target)));
+                winners = validNodes.filter(p => Math.abs(p.current_choice - target) === minDiff);
+            }
+            alive.forEach(p => { if(!winners.includes(p)) p.penalty += 1; });
+            steps.push(`按照与最终结果的距离判定胜负。\n本轮获胜者：${winners.map(w=>w.name).join('、')}\n其余玩家（${alive.filter(p=>!winners.includes(p)).map(p=>p.name).join('、')}）各扣 1 分。`);
+        }
+        await finalizeRound(steps);
+    }
+
+    async function finalizeRound(steps) {
+        for(let s of steps) await showBigPopup("结算", s);
+        const limit = document.getElementById('penalty-limit').value;
+        for(let p of players) { if(p.alive && p.penalty >= limit) { p.alive = false; await showBigPopup("玩家淘汰", `玩家 ${p.name} 已被淘汰。`); } }
+        round_index++; awaiting_settlement = false; showLobby();
+    }
+
+    async function autoSimulate() {
+        await showBigPopup("观察者模式", "本局已无真人玩家。系统正在全速模拟剩余玩家的博弈...");
+        while(true) {
+            let alive = players.filter(p => p.alive);
+            if(alive.length <= 1) { showFinalResult(alive[0]); break; }
+            alive.forEach(p => p.current_choice = aiChoose(p));
+            let valid = [...alive];
+            if(alive.length <= 4) {
+                let counts = {};
+                alive.forEach(p => counts[p.current_choice] = (counts[p.current_choice] || 0) + 1);
+                alive.forEach(p => { if(counts[p.current_choice]>1) { p.penalty++; valid = valid.filter(v=>v!==p); }});
+            }
+            if(valid.length > 0) {
+                let target = (valid.reduce((s,p)=>s+p.current_choice,0)/valid.length)*0.8;
+                let minDiff = Math.min(...valid.map(p=>Math.abs(p.current_choice-target)));
+                let winners = valid.filter(p=>Math.abs(p.current_choice-target) === minDiff);
+                alive.forEach(p => { if(!winners.includes(p)) p.penalty++; });
+            } else { alive.forEach(p => p.penalty++); }
+            const limit = document.getElementById('penalty-limit').value;
+            alive.forEach(p => { if(p.penalty >= limit) p.alive = false; });
+            round_index++;
+        }
+    }
+
+    function showFinalResult(winner) {
+        let msg = "AI模拟终止。\n\n";
+        if(winner && winner.is_human) {
+            human_win_games++;
+            msg += `恭喜你，${winner.name}。你是最后的胜利者。`;
+        } else if(winner) {
+            msg += `最终胜者是玩家: ${winner.name}\n你在第 ${round_index} 轮被淘汰。`;
+        } else {
+            msg += "所有玩家均已被淘汰。";
+        }
+        updateStatsUI(); // 胜场增加后立即刷新显示
+        showBigPopup("游戏结束", msg).then(() => {
+            round_index = 1; rule1_announced = false; rule2_announced = false; rule3_announced = false; awaiting_settlement = false;
+            document.getElementById('lobby-scene').style.display = 'none';
+            document.getElementById('registration-scene').style.display = 'block';
+        });
+    }
+
+    let resolvePopup;
+    function showBigPopup(title, text) {
+        return new Promise(resolve => {
+            document.getElementById('popup-text').innerText = `【${title}】\n\n${text}`;
+            document.getElementById('popup-overlay').style.display = 'flex';
+            resolvePopup = resolve;
+        });
+    }
+    function closePopup() {
+        document.getElementById('popup-overlay').style.display = 'none';
+        if(resolvePopup) resolvePopup();
+    }
+</script>
+</body>
+</html>
